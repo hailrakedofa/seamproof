@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Compare exact UTF-8 line endings and invisible whitespace offline. Spot CRLF, LF, BOMs and content edits with an interactive seam map.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Seamproof · Offline text diff</title>
+<style>
+/* @styles */
+</style>
+</head>
+<body>
+<a class="skip" href="#inputs">Skip to text inputs</a>
+<header class="top">
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36"><path d="M4 4h12v28H4z" fill="#b4f15a"/><path d="M20 4h12v28H20z" fill="#283420"/><path d="M10 10h16m-16 8h16m-16 8h16" stroke="#111510" stroke-width="3"/><path d="M20 10h6m-6 8h6m-6 8h6" stroke="#b4f15a" stroke-width="3"/></svg><span>Seamproof</span></div>
+  <span class="private"><span aria-hidden="true"></span> Offline · no upload</span>
+</header>
+<main class="shell">
+  <section class="intro" aria-labelledby="title">
+    <div>
+      <p class="eyebrow">TEXT DIFF / 01</p>
+      <h1 id="title">See what changed.<br><span>Even if it’s invisible.</span></h1>
+      <p class="lede">Compare the text and the bytes underneath. Spot mixed line endings, stray spaces and real edits without sending either file anywhere.</p>
+    </div>
+    <a class="jump" href="#inputs">Compare your files <span aria-hidden="true">↓</span></a>
+  </section>
+
+  <section class="board" aria-labelledby="mapTitle">
+    <div class="board-head">
+      <div>
+        <h2 id="mapTitle">The seam map</h2>
+        <p id="headline">Separate visible edits from invisible ones</p>
+      </div>
+      <div class="metric-set" aria-label="Comparison totals">
+        <div class="metric"><b id="totalChange">0</b><span>Changed rows</span></div>
+        <div class="metric green"><b id="formatCount">0</b><span>Format only</span></div>
+        <div class="metric apricot"><b id="textCount">0</b><span>Content edits</span></div>
+        <div class="metric quiet"><b id="sameCount">0</b><span>Unchanged</span></div>
+      </div>
+    </div>
+    <p id="bomNote" class="bom"></p>
+    <div id="workspace">
+      <div class="map-key"><span><i class="dot format"></i> Format only</span><span><i class="dot text"></i> Text edit</span><span><i class="dot added"></i> Added</span><span><i class="dot removed"></i> Removed</span><span><i class="dot same"></i> Unchanged</span></div>
+      <div id="track" class="track" role="group" aria-label="Select an aligned line or group"></div>
+      <p class="map-caption">Select a seam to inspect its lines. Long files group adjacent lines.</p>
+      <div class="inspector">
+        <div class="inspector-top">
+          <div><span class="mini">LINE INSPECTOR</span> <span id="tag" class="tag">Unchanged</span></div>
+          <div class="paging"><button id="stepPrev" class="icon" type="button" aria-label="Previous matching row">←</button><span id="rowCount">0 / 0</span><button id="stepNext" class="icon" type="button" aria-label="Next matching row">→</button></div>
+        </div>
+        <div class="line-grid">
+          <div class="line-box"><h3><span>Before</span> <small id="leftLine"></small></h3><div class="line-body" id="leftContent"></div></div>
+          <div class="line-box"><h3><span>After</span> <small id="rightLine"></small></h3><div class="line-body" id="rightContent"></div></div>
+        </div>
+        <div class="inspector-foot"><p id="rowNote"></p><label><input id="reveal" type="checkbox" checked> Mark spaces</label></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="inputs" id="inputs" aria-labelledby="inputTitle">
+    <div class="section-head"><div><h2 id="inputTitle">Compare two versions</h2><p>Open files for exact line endings. Pasted or edited text uses browser line endings.</p></div><div class="inline"><button id="demo" class="secondary" type="button">Load demo</button><button id="clear" class="secondary" type="button">Clear both</button></div></div>
+    <div class="input-grid">
+      <div class="input-card"><div class="input-head"><label for="before">Before</label><label class="file-label">Open before file<input id="beforeFile" type="file" aria-label="Open before file"></label></div>
+      <div class="input-meta"><span id="beforeOrigin"></span><span id="beforeMetrics"></span></div><textarea id="before" aria-label="Before text" spellcheck="false" rows="7"></textarea></div>
+      <div class="input-card"><div class="input-head"><label for="after">After</label><label class="file-label">Open after file<input id="afterFile" type="file" aria-label="Open after file"></label></div>
+      <div class="input-meta"><span id="afterOrigin"></span><span id="afterMetrics"></span></div><textarea id="after" aria-label="After text" spellcheck="false" rows="7"></textarea></div>
+    </div>
+    <div class="input-actions"><button id="compare" type="button" class="primary">Compare text</button><span>UTF-8 · up to 256 KiB and 1,200 lines per input</span></div>
+    <p id="notice" class="notice" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="details" aria-labelledby="detailTitle">
+    <div class="section-head"><div><h2 id="detailTitle">Line index</h2><p>Filter the aligned rows and jump directly to a difference.</p></div>
+    <label class="select-label" for="filter">Show <select id="filter"><option value="all">All lines</option><option value="changed">Changed lines</option><option value="format">Format only</option><option value="text">Text edits</option><option value="added">Added</option><option value="removed">Removed</option></select></label></div>
+    <div id="table" class="row-list" role="group" aria-label="Aligned lines"></div>
+    <div class="export-grid">
+      <article><h3>Content-free report</h3><p>Share diagnostics without sending text or file names. Includes line numbers, counts and change types.</p><button id="report" type="button" class="secondary">Download JSON report</button></article>
+      <article><h3>Normalize the after file</h3><p>Rewrite existing line endings only. Keeps content, UTF-8 BOM and the presence or absence of a final newline.</p><div class="inline"><label class="select-label" for="exportTarget">Convert to <select id="exportTarget"><option value="LF">LF</option><option value="CRLF">CRLF</option></select></label><button id="exportCopy" type="button" class="secondary">Download text copy</button></div></article>
+    </div>
+  </section>
+  <footer><span>SEAMPROOF / LOCAL TEXT WORKBENCH</span><span>Nothing is uploaded or saved automatically.</span></footer>
+</main>
+<script>
+/* @core */
+/* @app */
+</script>
+</body>
+</html>
