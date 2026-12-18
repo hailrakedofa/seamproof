@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Compare exact UTF-8 line endings and invisible whitespace offline. Spot CRLF, LF, BOMs and content edits with an interactive seam map.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Seamproof · Offline text diff</title>
+<style>
+:root{--bg:#101310;--panel:#181c17;--lift:#20271d;--border:#354030;--ink:#f4f7f0;--muted:#bac5b5;--dim:#a1ad9b;--lime:#c2ee8a;--orange:#ffba96;--blue:#9ed5ef;--pink:#f6adcb;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--face:Inter,"Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--face)}
+a{color:inherit;text-underline-offset:4px}
+button,input,textarea,select{font:inherit}
+button,a,input,textarea,select{outline-offset:3px}
+:focus-visible{outline:2px solid var(--lime)}
+button{color:inherit;cursor:pointer}
+button:disabled{opacity:.48;cursor:not-allowed}
+button:disabled:hover{transform:none}
+.skip{position:absolute;left:20px;top:10px;transform:translateY(-150%);background:var(--lime);color:#111610;padding:10px;z-index:10}
+.skip:focus{transform:none}
+.top,.shell{width:min(1250px,calc(100% - 92px));margin-inline:auto}
+.top{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:11px;font-weight:750;font-size:21px;letter-spacing:-.65px}
+.private{color:var(--muted);font:12px var(--mono);display:flex;align-items:center;gap:8px;text-align:right}
+.private span{width:8px;height:8px;background:var(--lime);border-radius:50%;display:inline-block}
+.intro{padding:43px 0 32px;display:flex;gap:28px;align-items:end;justify-content:space-between}
+.eyebrow,.mini,footer{font:11px/1.4 var(--mono);letter-spacing:1.6px;color:var(--dim)}
+.eyebrow{color:var(--lime);margin:0 0 11px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(2.65rem,5.35vw,5.35rem);line-height:0.96;letter-spacing:-.068em}
+h1 span{color:var(--lime)}
+.lede{margin-top:18px;max-width:565px;color:var(--muted);font-size:15px}
+.jump{border-bottom:1px solid #52634a;text-decoration:none;white-space:nowrap;padding:10px 0;font-weight:650;color:var(--lime)}
+.jump span{margin-left:10px}
+h2{font-size:clamp(1.45rem,3vw,2.25rem);letter-spacing:-.047em;line-height:1.05}
+h3{font-size:1rem;line-height:1.15}
+.board,.inputs,.details{border:1px solid var(--border);border-radius:18px;background:var(--panel)}
+.board{padding:24px 24px 19px;position:relative}
+.board-head,.section-head{display:flex;align-items:center;justify-content:space-between;gap:22px}
+.board-head p,.section-head p{margin-top:6px;color:var(--muted)}
+.metric-set{display:grid;grid-template-columns:repeat(4,max-content);gap:0}
+.metric{display:grid;order:1;min-width:80px;border-left:1px solid var(--border);padding-inline:14px;gap:3px}
+.metric:last-child{padding-right:0}
+.metric b{font:650 27px/1 var(--mono)}
+.metric span{font-size:12px;color:var(--muted);white-space:nowrap}
+.metric.green b{color:var(--lime)}
+.metric.apricot b{color:var(--orange)}
+.metric.quiet b{color:var(--dim)}
+.bom:not(:empty){margin-top:14px;color:var(--lime);font:12px var(--mono)}
+.map-key{margin:20px 0 8px;display:flex;gap:15px;flex-wrap:wrap;font:11px var(--mono);color:var(--muted)}
+.map-key span{display:inline-flex;gap:5px;align-items:center}
+.dot{width:8px;height:8px;border-radius:10px;background:#64715e}
+.dot.format{background:var(--lime)}
+.dot.text{background:var(--orange)}
+.dot.added{background:var(--blue)}
+.dot.removed{background:var(--pink)}
+.track{display:flex;align-items:stretch;height:94px;gap:2px;padding:8px;background:#10150e;border:1px solid #394835;border-radius:12px;overflow-x:auto;scrollbar-color:#56694c #101510}
+.track-seam{position:relative;min-width:25px;padding:0;border:1px solid transparent;border-radius:5px;flex:1 0 0;display:grid;grid-template-rows:1fr 20px 1fr;align-items:end;background:#202a1b;--trace:#839579;--wash:#283522}
+.track-seam .stitch{display:block;height:6px;background:var(--trace);margin:0 18%;opacity:.92}
+.track-seam .stitch:last-child{align-self:start;margin-top:0}
+.track-seam .spine{width:2px;justify-self:center;height:20px;display:block;background:var(--trace);opacity:.7}
+.track-seam.format{--trace:#c2ee8a;background:#273a1d}
+.track-seam.text{--trace:#ffba96;background:#3b2d23}
+.track-seam.added{--trace:#9ed5ef;background:#26383b}
+.track-seam.removed{--trace:#f6adcb;background:#392533}
+.track-seam:hover{border-color:var(--trace)}
+.track-seam[aria-current=true]{border-color:var(--trace);box-shadow:inset 0 0 0 1px var(--trace);background:var(--wash)}
+.map-caption{color:var(--dim);font-size:12px;margin:6px 0 13px}
+.inspector{border-top:1px solid var(--border);padding-top:10px}
+.inspector-top,.inspector-top>div:first-child,.paging{display:flex;align-items:center;gap:10px}
+.inspector-top{justify-content:space-between;margin-bottom:9px}
+.tag{color:var(--muted);padding:2px 7px;border:1px solid var(--border);border-radius:5px;font:11px var(--mono)}
+.tag.format{color:var(--lime);border-color:#577144}
+.tag.text{color:var(--orange);border-color:#76523e}
+.tag.added{color:var(--blue)}
+.tag.removed{color:var(--pink)}
+.paging{font:12px var(--mono);color:var(--muted);white-space:nowrap}
+.icon{width:33px;height:29px;border:1px solid var(--border);border-radius:6px;background:#212a1e;color:var(--ink)}
+.line-grid,.input-grid,.export-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.line-box,.input-card,.export-grid article{border:1px solid var(--border);border-radius:10px;background:#131713}
+.line-box h3{display:flex;justify-content:space-between;align-items:center;padding:8px 11px;border-bottom:1px solid #2b3828;font-size:12px}
+.line-box small{color:var(--dim);font:11px var(--mono)}
+.line-body{padding:9px 11px;min-height:42px;display:flex;align-items:start;gap:8px}
+.line-code{white-space:pre-wrap;word-break:break-word;min-width:0;flex:1;font:14px/1.5 var(--mono);unicode-bidi:isolate}
+.space-mark{color:#aac29f}
+.glyph,.ending{background:#303b2a;border-radius:4px;color:var(--lime);padding:1px 4px;margin:0 1px;font:10px/1.5 var(--mono);white-space:nowrap}
+.ending{background:#263423;color:#d5ecc7}
+.ending.crlf,.ending.cr{background:#394921;color:#dcf3aa}
+.ending.none{color:var(--orange);background:#402d24}
+.empty-line{color:var(--dim)}
+.inspector-foot{display:flex;justify-content:space-between;gap:18px;color:var(--muted);margin-top:8px;font-size:12px}
+.inspector-foot label{white-space:nowrap;display:flex;gap:6px;align-items:center}
+input[type=checkbox]{accent-color:var(--lime);width:16px;height:16px}
+.inputs,.details{padding:23px 24px;margin-top:18px}
+.section-head{margin-bottom:14px}
+.inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.primary,.secondary,.file-label{border:1px solid var(--border);padding:8px 12px;border-radius:7px;white-space:nowrap;font-size:13px;font-weight:650}
+.primary{background:var(--lime);color:#141b11;border-color:var(--lime)}
+.secondary,.file-label{background:#21291e;color:var(--ink)}
+button:not(:disabled):hover,.file-label:hover{filter:brightness(1.15)}
+.file-label{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.file-label:focus-within{outline:2px solid var(--lime);outline-offset:3px}
+.file-label input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.input-card{padding:10px}
+.input-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:720}
+.input-meta{display:grid;gap:3px;margin:9px 0 8px;font:11px var(--mono);color:var(--muted)}
+.input-meta span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+textarea{display:block;width:100%;background:#0e130d;color:var(--ink);border:1px solid #354030;border-radius:6px;resize:vertical;padding:9px;min-height:80px;font:13px/1.5 var(--mono);white-space:pre;overflow:auto}
+.input-actions{display:flex;gap:14px;align-items:center;margin-top:12px}
+.input-actions span,.notice{font-size:12px;color:var(--muted)}
+.notice{margin-top:8px;min-height:18px}
+.notice.error{color:var(--orange)}
+.select-label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+select{color:var(--ink);background:#222c1f;border:1px solid var(--border);padding:7px 7px;border-radius:6px;font-size:13px}
+.row-list{max-height:245px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:#141913}
+.row{display:grid;grid-template-columns:85px 115px minmax(0,1fr);gap:7px;align-items:center;text-align:left;width:100%;background:none;border:0;border-bottom:1px solid #2a3428;padding:8px 12px;font:12px/1.25 var(--mono)}
+.row:last-child{border-bottom:0}
+.row[aria-current=true],.row:hover{background:#273423}
+.row:focus-visible{outline-offset:-2px}
+.numbers{color:var(--muted)}
+.row.format .row-kind{color:var(--lime)}
+.row.text .row-kind{color:var(--orange)}
+.row.added .row-kind{color:var(--blue)}
+.row.removed .row-kind{color:var(--pink)}
+.row-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate;direction:ltr}
+.table-empty{padding:11px;color:var(--muted)}
+.export-grid{margin-top:14px}
+.export-grid article{padding:14px}
+.export-grid article p{font-size:13px;color:var(--muted);margin:6px 0 10px}
+footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter-spacing:.9px}
+@media(max-width:900px){.top,.shell{width:calc(100% - 56px)}.intro{padding-top:32px}.metric{padding-inline:9px;min-width:0}.metric b{font-size:23px}.metric span{font-size:11px}}
+@media(max-width:670px){.top,.shell{width:calc(100% - 28px)}.top{height:61px}.intro,.board-head,.section-head{align-items:start;flex-direction:column;gap:13px}.intro{padding:30px 0 20px}.board,.inputs,.details{padding:15px 13px;border-radius:13px}.metric-set{grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.metric{padding:0 3px 0 7px}.metric span{font-size:10px;white-space:normal}.metric b{font-size:20px}.metric:first-child{padding-left:0;border:0}.map-key{gap:7px;margin-top:12px}.track{height:77px}.line-grid,.input-grid,.export-grid{grid-template-columns:1fr}.line-grid{gap:6px}.inspector-foot{display:grid;gap:4px}.row{grid-template-columns:59px 78px minmax(0,1fr);font-size:11px;padding:7px 6px}.private{font-size:10px}.brand{font-size:18px}.brand svg{width:28px;height:28px}.mini{letter-spacing:.6px}.inspector-top,.inspector-top>div:first-child,.paging{gap:5px}.tag{padding:2px 3px}.icon{width:28px}.input-actions{flex-wrap:wrap}.lede{font-size:14px}.eyebrow{margin-bottom:8px}.top .private span{width:6px;height:6px}footer{flex-direction:column}}
+</style>
+</head>
+<body>
+<a class="skip" href="#inputs">Skip to text inputs</a>
+<header class="top">
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36"><path d="M4 4h12v28H4z" fill="#b4f15a"/><path d="M20 4h12v28H20z" fill="#283420"/><path d="M10 10h16m-16 8h16m-16 8h16" stroke="#111510" stroke-width="3"/><path d="M20 10h6m-6 8h6m-6 8h6" stroke="#b4f15a" stroke-width="3"/></svg><span>Seamproof</span></div>
+  <span class="private"><span aria-hidden="true"></span> Offline · no upload</span>
+</header>
+<main class="shell">
+  <section class="intro" aria-labelledby="title">
+    <div>
+      <p class="eyebrow">TEXT DIFF / 01</p>
+      <h1 id="title">See what changed.<br><span>Even if it’s invisible.</span></h1>
+      <p class="lede">Compare the text and the bytes underneath. Spot mixed line endings, stray spaces and real edits without sending either file anywhere.</p>
+    </div>
+    <a class="jump" href="#inputs">Compare your files <span aria-hidden="true">↓</span></a>
+  </section>
+
+  <section class="board" aria-labelledby="mapTitle">
+    <div class="board-head">
+      <div>
+        <h2 id="mapTitle">The seam map</h2>
+        <p id="headline">Separate visible edits from invisible ones</p>
+      </div>
+      <div class="metric-set" aria-label="Comparison totals">
+        <div class="metric"><b id="totalChange">0</b><span>Changed rows</span></div>
+        <div class="metric green"><b id="formatCount">0</b><span>Format only</span></div>
+        <div class="metric apricot"><b id="textCount">0</b><span>Content edits</span></div>
+        <div class="metric quiet"><b id="sameCount">0</b><span>Unchanged</span></div>
+      </div>
+    </div>
+    <p id="bomNote" class="bom"></p>
+    <div id="workspace">
+      <div class="map-key"><span><i class="dot format"></i> Format only</span><span><i class="dot text"></i> Text edit</span><span><i class="dot added"></i> Added</span><span><i class="dot removed"></i> Removed</span><span><i class="dot same"></i> Unchanged</span></div>
+      <div id="track" class="track" role="group" aria-label="Select an aligned line or group"></div>
+      <p class="map-caption">Select a seam to inspect its lines. Long files group adjacent lines.</p>
+      <div class="inspector">
+        <div class="inspector-top">
+          <div><span class="mini">LINE INSPECTOR</span> <span id="tag" class="tag">Unchanged</span></div>
+          <div class="paging"><button id="stepPrev" class="icon" type="button" aria-label="Previous matching row">←</button><span id="rowCount">0 / 0</span><button id="stepNext" class="icon" type="button" aria-label="Next matching row">→</button></div>
+        </div>
+        <div class="line-grid">
+          <div class="line-box"><h3><span>Before</span> <small id="leftLine"></small></h3><div class="line-body" id="leftContent"></div></div>
+          <div class="line-box"><h3><span>After</span> <small id="rightLine"></small></h3><div class="line-body" id="rightContent"></div></div>
+        </div>
+        <div class="inspector-foot"><p id="rowNote"></p><label><input id="reveal" type="checkbox" checked> Mark spaces</label></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="inputs" id="inputs" aria-labelledby="inputTitle">
+    <div class="section-head"><div><h2 id="inputTitle">Compare two versions</h2><p>Open files for exact line endings. Pasted or edited text uses browser line endings.</p></div><div class="inline"><button id="demo" class="secondary" type="button">Load demo</button><button id="clear" class="secondary" type="button">Clear both</button></div></div>
+    <div class="input-grid">
+      <div class="input-card"><div class="input-head"><label for="before">Before</label><label class="file-label">Open before file<input id="beforeFile" type="file" aria-label="Open before file"></label></div>
+      <div class="input-meta"><span id="beforeOrigin"></span><span id="beforeMetrics"></span></div><textarea id="before" aria-label="Before text" spellcheck="false" rows="7"></textarea></div>
+      <div class="input-card"><div class="input-head"><label for="after">After</label><label class="file-label">Open after file<input id="afterFile" type="file" aria-label="Open after file"></label></div>
+      <div class="input-meta"><span id="afterOrigin"></span><span id="afterMetrics"></span></div><textarea id="after" aria-label="After text" spellcheck="false" rows="7"></textarea></div>
+    </div>
+    <div class="input-actions"><button id="compare" type="button" class="primary">Compare text</button><span>UTF-8 · up to 256 KiB and 1,200 lines per input</span></div>
+    <p id="notice" class="notice" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="details" aria-labelledby="detailTitle">
+    <div class="section-head"><div><h2 id="detailTitle">Line index</h2><p>Filter the aligned rows and jump directly to a difference.</p></div>
+    <label class="select-label" for="filter">Show <select id="filter"><option value="all">All lines</option><option value="changed">Changed lines</option><option value="format">Format only</option><option value="text">Text edits</option><option value="added">Added</option><option value="removed">Removed</option></select></label></div>
+    <div id="table" class="row-list" role="group" aria-label="Aligned lines"></div>
+    <div class="export-grid">
+      <article><h3>Content-free report</h3><p>Share diagnostics without sending text or file names. Includes line numbers, counts and change types.</p><button id="report" type="button" class="secondary">Download JSON report</button></article>
+      <article><h3>Normalize the after file</h3><p>Rewrite existing line endings only. Keeps content, UTF-8 BOM and the presence or absence of a final newline.</p><div class="inline"><label class="select-label" for="exportTarget">Convert to <select id="exportTarget"><option value="LF">LF</option><option value="CRLF">CRLF</option></select></label><button id="exportCopy" type="button" class="secondary">Download text copy</button></div></article>
+    </div>
+  </section>
+  <footer><span>SEAMPROOF / LOCAL TEXT WORKBENCH</span><span>Nothing is uploaded or saved automatically.</span></footer>
+</main>
+<script>
+/* Seamproof: UTF-8 source, line alignment, diagnostics, and content-free reports. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Seam = api;
+})(globalThis, () => {
+  'use strict';
+  const MAX_BYTES = 262144;
+  const MAX_ROWS = 1200;
+  const encoder = new TextEncoder();
+  const eolKey = { '\r\n':'CRLF', '\n':'LF', '\r':'CR', '':'none' };
+  const specials = new Map([
+    ['\t','TAB'], ['\u00a0','NBSP'], ['\u2007','FIGURE SPACE'], ['\u202f','NARROW NBSP'],
+    ['\u200b','ZWSP'], ['\u200c','ZWNJ'], ['\u200d','ZWJ'], ['\u2060','WORD JOINER'],
+    ['\ufeff','BOM'], ['\u00ad','SOFT HYPHEN'], ['\u061c','ALM'], ['\u200e','LRM'], ['\u200f','RLM'],
+    ['\u202a','LRE'], ['\u202b','RLE'], ['\u202c','PDF'], ['\u202d','LRO'], ['\u202e','RLO'],
+    ['\u2066','LRI'], ['\u2067','RLI'], ['\u2068','FSI'], ['\u2069','PDI'],
+    ['\u2028','LINE SEP'], ['\u2029','PARA SEP'], ['\u200a','HAIR SPACE'], ['\u2009','THIN SPACE'],
+  ]);
+  function mark(c) {
+    const n = c.codePointAt(0);
+    return specials.get(c) || ((n < 32 || n >= 127 && n <= 159) ? 'U+'+n.toString(16).toUpperCase().padStart(4,'0') : '');
+  }
+  function decode(bytes) {
+    if (bytes.byteLength > MAX_BYTES) throw Error('Choose a UTF-8 file up to 256 KiB.');
+    let s;
+    try { s = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes); }
+    catch { throw Error('This file is not valid UTF-8. No bytes were silently replaced.'); }
+    if (s.includes('\0')) throw Error('This file contains NUL bytes. Choose a UTF-8 text document.');
+    return s;
+  }
+  function source(raw) {
+    const bytes = encoder.encode(raw).length;
+    if (bytes > MAX_BYTES) throw Error('Each input must be at most 256 KiB.');
+    const bom = raw.startsWith('\ufeff');
+    const text = bom ? raw.slice(1) : raw;
+    const lines = [];
+    const hist = {LF:0, CRLF:0, CR:0, none:0};
+    let tabs = 0, trailingLines = 0, marked = 0, start = 0;
+    function line(body, ending) {
+      if (lines.length >= MAX_ROWS) throw Error('Each input must have at most 1,200 lines.');
+      lines.push({body, ending, num:lines.length+1});
+      hist[eolKey[ending]]++;
+      if (/[ \t]+$/.test(body)) trailingLines++;
+      for (const c of body) if (c === '\t') tabs++; else if (mark(c)) marked++;
+    }
+    for (const hit of text.matchAll(/\r\n|\r|\n/g)) {
+      line(text.slice(start, hit.index), hit[0]); start = hit.index + hit[0].length;
+    }
+    if (start < text.length) line(text.slice(start), '');
+    return {raw, bom, bytes, lines, hist, tabs, trailingLines, marked};
+  }
+  function family(body) { return body.replace(/[\t \u00a0\u2007\u202f\u2009\u200a]+/g, ' ').trim(); }
+  function stripVisible(body) { return Array.from(body).filter(c => c !== ' ' && !mark(c)).join(''); }
+  function compare(a, b) {
+    const aa=a.lines, bb=b.lines, n=aa.length, m=bb.length, width=m+1;
+    const grid=new Uint16Array((n+1)*width);
+    const x=aa.map(l=>family(l.body)), y=bb.map(l=>family(l.body));
+    for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--) {
+      const idx=i*width+j;
+      grid[idx]=x[i]===y[j]?grid[idx+width+1]+1:Math.max(grid[idx+1],grid[idx+width]);
+    }
+    const rows=[];
+    let left=[], right=[];
+    function push(l,r) {
+      let kind='same';
+      const flags=[];
+      if (!l || !r) { kind=l?'removed':'added'; flags.push(kind); }
+      else {
+        if(l.body!==r.body) {
+          if(stripVisible(l.body)===stripVisible(r.body)) {
+            kind='format';
+            flags.push('spacing or control');
+          } else { kind='text'; flags.push('text'); }
+        }
+        if(l.ending!==r.ending) { if(kind==='same')kind='format'; flags.push('line ending'); }
+      }
+      rows.push({l,r,kind,flags});
+    }
+    function flush() {
+      for(let k=0;k<Math.max(left.length,right.length);k++) push(left[k]||null,right[k]||null);
+      left=[];right=[];
+    }
+    let i=0,j=0;
+    while(i<n || j<m) {
+      if(i<n&&j<m&&x[i]===y[j]) {flush();push(aa[i++],bb[j++]);}
+      else if(i<n&&(j===m||grid[(i+1)*width+j]>=grid[i*width+j+1])) left.push(aa[i++]);
+      else right.push(bb[j++]);
+    }
+    flush();
+    const totals={same:0,format:0,text:0,added:0,removed:0};
+    for(const row of rows) totals[row.kind]++;
+    return {rows, totals, bomChanged:a.bom!==b.bom};
+  }
+  function safeReport(a,b,result) {
+    const describe=s=>({bytes:s.bytes,lines:s.lines.length,bom:s.bom,endings:s.hist,tabs:s.tabs,
+      linesWithTrailingSpace:s.trailingLines,markedCharacters:s.marked});
+    return {schema:'seamproof/1',left:describe(a),right:describe(b),bomChanged:result.bomChanged,
+      totals:result.totals,changes:result.rows.filter(r=>r.kind!=='same').map(r=>({
+         left:r.l?.num??null,right:r.r?.num??null,kind:r.kind,flags:r.flags,
+         leftEnding:r.l?eolKey[r.l.ending]:null,rightEnding:r.r?eolKey[r.r.ending]:null
+      }))};
+  }
+  function normalize(s,target) {
+    if (!['LF','CRLF'].includes(target)) throw Error('Choose LF or CRLF.');
+    return (s.bom?'\ufeff':'')+s.lines.map(l=>l.body+(l.ending?(target==='LF'?'\n':'\r\n'):'')).join('');
+  }
+  return {MAX_BYTES,MAX_ROWS,eolKey,decode,source,compare,safeReport,normalize,mark};
+});
+(() => {
+  'use strict';
+  const E=window.Seam, $=id=>document.getElementById(id), el=(tag,cl,txt)=>{
+    const n=document.createElement(tag); if(cl)n.className=cl; if(txt!==undefined)n.textContent=txt;return n;
+  };
+  const seedA=[
+    '# Dockside cafe / shift handoff','[service]','name = kiosk','open = 07:30','close = 18:00',
+    'region = north','lanes = espresso, food','','[printer]','paper = receipt','mode = quiet','retries = 3',
+    'destination = pickup','','[stock]','milk = 12','oat = 8','cups = 200',
+    'tea = 7','','[notes]','restock at noon','check labels','confirm close',
+  ].join('\n')+'\n';
+  const seedB=[
+    '# Dockside cafe / shift handoff\n','[service]\n','name = kiosk\r\n','open = 07:00\n','close = 18:00 \n',
+    'region = north\n','lanes = espresso, food\n','\n','[printer]\n','paper = receipt\r\n','mode = quiet\n','retries = 3\r',
+    'destination = pickup\n','\n','[stock]\n','milk = 12\n','oat =\u00a08\n','cups = 200\n',
+    'tea = 7\n','\n','[notes]\n','restock at noon\n','check labels\n','confirm close',
+  ].join('');
+  const sides=['before','after'];
+  const state=Object.fromEntries(sides.map(id=>[id,{exact:null,label:'',epoch:0}]));
+  let result, before, after, selected=0, filter='all', reveal=true;
+  const info={
+    same:['Unchanged','Both the text and the line ending match.'],
+    format:['Format only','Spaces, invisible characters, or line endings changed.'],
+    text:['Text changed','Visible line text changed. Check the two sides below.'],
+    removed:['Removed','Only the before file has this line.'],
+    added:['Added','Only the after file has this line.']
+  };
+  function setSide(id,value,mode,label='') {
+    const side=state[id]; side.epoch++; side.exact=mode==='exact'?value:null; side.label=label;
+    $(id).value=value; showOrigin(id);
+  }
+  function showOrigin(id) {
+    const s=state[id];
+    $(id+'Origin').textContent=s.exact===null?'Typed or pasted · browser line endings':s.label;
+    $(id+'Origin').title=$(id+'Origin').textContent;
+  }
+  function writeMessage(msg,error=false){$('notice').textContent=msg;$('notice').classList.toggle('error',error);}
+  function sourceText(id){return state[id].exact??$(id).value;}
+  function ascii(b){
+    const frag=document.createDocumentFragment(); let plain='';
+    function flush(){if(plain){frag.append(document.createTextNode(plain));plain='';}}
+    for (const c of b) {
+      const kind=E.mark(c);
+      if(c===' '&&reveal){flush();frag.append(el('span','space-mark','·'));}
+      else if(kind){flush();const part=el('span','glyph',kind);part.title=kind+' · U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0');frag.append(part);}
+      else plain+=c;
+    }
+    flush();return frag;
+  }
+  function lineTo(target, l) {
+    const out=$(target);out.replaceChildren();
+    if(!l){out.append(el('span','empty-line','No line on this side'));return;}
+    const run=el('code','line-code');run.dir='ltr';const points=Array.from(l.body); run.append(ascii(points.slice(0,1600).join('')));
+    if(points.length>1600)run.append(document.createTextNode('… [preview shortened]'));out.append(run);
+    const end=el('span','ending '+E.eolKey[l.ending].toLowerCase(),l.ending?E.eolKey[l.ending]:'NO EOL');
+    out.append(end);
+  }
+  function showRow(index, menuFocus=false) {
+    if(!result?.rows.length)return;
+    selected=index;
+    const row=result.rows[index];
+    const pill=$('tag');pill.className='tag '+row.kind;pill.textContent=info[row.kind][0];
+    $('rowNote').textContent=info[row.kind][1]+(row.flags.length?' Signals: '+row.flags.join(' + ')+'.':'');
+    $('leftLine').textContent=row.l?'Line '+row.l.num:'Not present';
+    $('rightLine').textContent=row.r?'Line '+row.r.num:'Not present';
+    lineTo('leftContent',row.l);lineTo('rightContent',row.r);
+    for (const n of $('track').querySelectorAll('[aria-current]'))n.removeAttribute('aria-current');
+    const match=$('track').querySelector('[data-start="'+Math.floor(index/blockSize())*blockSize()+'"]');
+    if(match) match.setAttribute('aria-current','true');
+    for(const n of $('table').querySelectorAll('[aria-current]'))n.removeAttribute('aria-current');
+    const record=$('table').querySelector('[data-row="'+index+'"]');
+    if(record){record.setAttribute('aria-current','true');if(menuFocus)record.focus();}
+    const indexes=available();
+    $('rowCount').textContent=indexes.includes(index)?(indexes.indexOf(index)+1)+' / '+indexes.length:'– / '+indexes.length;
+    $('stepPrev').disabled=!indexes.some(x=>x<index);
+    $('stepNext').disabled=!indexes.some(x=>x>index);
+  }
+  function blockSize(){return Math.max(1,Math.ceil(result.rows.length/44));}
+  function blockKind(rows){
+    for(const k of ['text','format','added','removed','same'])if(rows.some(r=>r.kind===k))return k;
+    return 'same';
+  }
+  function renderTrack() {
+    const out=$('track');out.replaceChildren();
+    for(let i=0,s=blockSize();i<result.rows.length;i+=s){
+      const rows=result.rows.slice(i,i+s);
+      const kind=blockKind(rows), b=el('button','track-seam '+kind);
+      b.type='button'; b.dataset.start=i;
+      const label=s===1?'Aligned line '+(i+1)+': '+info[kind][0]:'Aligned lines '+(i+1)+'–'+(i+rows.length)+': '+rows.filter(r=>r.kind!=='same').length+' changes';
+      b.setAttribute('aria-label',label);b.title=label;
+      b.append(el('span','stitch'),el('span','spine'),el('span','stitch'));
+      b.addEventListener('click',()=>{
+        const allowed=available().filter(k=>k>=i&&k<i+s);
+        const candidate=allowed.find(k=>result.rows[k].kind!=='same')??allowed[0];
+        if(candidate===undefined){filter='all';$('filter').value='all';renderRows();}
+        showRow(candidate??i);
+      });out.append(b);
+    }
+  }
+  function available(){
+    if(!result)return[];
+    return result.rows.map((r,i)=>filter==='all'||(filter==='changed'?r.kind!=='same':r.kind===filter)?i:-1).filter(i=>i>=0);
+  }
+  function renderRows(){
+    const table=$('table'); table.replaceChildren();
+    const items=available();
+    if(!items.length){table.append(el('p','table-empty','No lines match this filter.'));return;}
+    const frag=document.createDocumentFragment();
+    for(const i of items){
+      const r=result.rows[i], b=el('button','row '+r.kind);
+      b.dataset.row=i;b.type='button';if(i===selected)b.setAttribute('aria-current','true');
+      b.append(el('span','numbers',(r.l?.num??'—')+' → '+(r.r?.num??'—')),el('span','row-kind',info[r.kind][0]));
+      const txt=(r.r??r.l).body; const sample=el('span','row-preview');
+      sample.append(ascii(Array.from(txt.slice(0,180)).slice(0,80).join('')));if(txt.length>80)sample.append(document.createTextNode('…'));
+      b.append(sample);b.addEventListener('click',()=>showRow(i));frag.append(b);
+    }
+    table.append(frag);
+  }
+  function renderInputs(s,id){
+    const h=s.hist, t=$(id+'Metrics');
+    t.textContent=s.lines.length+' lines · '+s.bytes.toLocaleString('en-US')+' B · '+Object.entries(h).filter(([,v])=>v).map(([k,v])=>v+' '+(k==='none'?'no EOL':k)).join(' / ')+(s.bom?' · BOM':'');
+  }
+  function run(announce=true){
+    let a,b;
+    try {a=E.source(sourceText('before'));b=E.source(sourceText('after'));}
+    catch(err){writeMessage(err.message+' Results below still reflect the previous comparison.',true);$('report').disabled=true;$('exportCopy').disabled=true;return false;}
+    before=a; after=b; result=E.compare(a,b);
+    renderInputs(a,'before'); renderInputs(b,'after');
+    const {same,format,text,added,removed}=result.totals;
+    $('totalChange').textContent=format+text+added+removed;
+    $('formatCount').textContent=format;
+    $('textCount').textContent=text+added+removed;
+    $('sameCount').textContent=same;
+    $('headline').textContent=result.bomChanged?'UTF-8 BOM changed':(format+text+added+removed===0?'Two exact matches':'Separate visible edits from invisible ones');
+    $('bomNote').textContent=result.bomChanged?'Before: '+(a.bom?'BOM present':'no BOM')+' · After: '+(b.bom?'BOM present':'no BOM'):'';
+    $('workspace').hidden=!result.rows.length;
+    renderTrack();renderRows();
+    const usable=available();selected=usable.find(i=>result.rows[i].kind!=='same')??usable[0]??0;
+    showRow(selected);
+    $('report').disabled=false;$('exportCopy').disabled=false;
+    if(announce)writeMessage('Compared '+a.lines.length+' before and '+b.lines.length+' after lines.');
+    return true;
+  }
+  function sample(){
+    setSide('before',seedA,'exact','Demo · original UTF-8');
+    setSide('after',seedB,'exact','Demo · mixed line endings');
+    filter='all';$('filter').value='all';run(false);writeMessage('Demo loaded. Try the lime format-only seams.');
+  }
+  for(const id of sides){
+    const ed=$(id), chooser=$(id+'File');
+    ed.addEventListener('input',()=>{
+      const had=state[id].exact!==null;state[id].exact=null;state[id].epoch++;showOrigin(id);
+      $(id+'Metrics').textContent='Edited · compare to update';
+      if(had)writeMessage('Edited text now uses browser line endings. Reopen the file to recover exact bytes.');
+      else writeMessage('Input edited. Compare to update the results.');
+      $('report').disabled=true;$('exportCopy').disabled=true;
+    });
+    chooser.addEventListener('change',async()=>{
+      const file=chooser.files?.[0]; if(!file)return;
+      const token=++state[id].epoch;chooser.value='';
+      try {
+        if(file.size>E.MAX_BYTES)throw Error('Choose a UTF-8 file up to 256 KiB.');
+        const raw=E.decode(await file.arrayBuffer()); E.source(raw);
+        if(token!==state[id].epoch)return;
+        setSide(id,raw,'exact','Exact bytes · '+file.name);run();
+      }catch(err){if(token===state[id].epoch)writeMessage(err.message,true);}
+    });
+  }
+  $('demo').addEventListener('click',sample);
+  $('clear').addEventListener('click',()=>{
+    for(const id of sides)setSide(id,'','edit');
+    filter='all';$('filter').value='all';run(false);writeMessage('Inputs cleared.');
+    $('before').focus();
+  });
+  $('compare').addEventListener('click',()=>run());
+  $('reveal').addEventListener('change',e=>{reveal=e.target.checked;renderRows();showRow(selected);});
+  $('filter').addEventListener('change',e=>{
+    filter=e.target.value;renderRows();const a=available();
+    if(a.length)showRow(a.includes(selected)?selected:a[0]);
+    else showRow(selected);
+  });
+  function step(d){
+    const a=available(), next=d>0?a.find(i=>i>selected):a.filter(i=>i<selected).at(-1);
+    if(next!==undefined)showRow(next);
+  }
+  $('stepPrev').addEventListener('click',()=>step(-1));$('stepNext').addEventListener('click',()=>step(1));
+  function download(value,name,mime){
+    const u=URL.createObjectURL(new Blob([value],{type:mime}));
+    const a=el('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),1200);
+  }
+  $('report').addEventListener('click',()=>{
+    download(JSON.stringify(E.safeReport(before,after,result),null,2)+'\n','seamproof-report.json','application/json');
+    writeMessage('Exported counts and line numbers only. No file names or text included.');
+  });
+  $('exportCopy').addEventListener('click',()=>{
+    const target=$('exportTarget').value;
+    download(E.normalize(after,target),'seamproof-after-'+target.toLowerCase()+'.txt','text/plain;charset=utf-8');
+    writeMessage('Exported the after text with '+target+' endings. Other characters are unchanged.');
+  });
+  sample();
+})();
+</script>
+</body>
+</html>
