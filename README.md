@@ -12,6 +12,15 @@ Seamproof is an offline UTF-8 text diff for reviewing line endings and invisible
 2. Use the demo or choose **Open before file** and **Open after file**. Selecting a seam or index row shows both versions with explicit line-ending markers.
 3. **Download JSON report** shares counts, line numbers, and categories only. **Download text copy** turns the after file’s existing line endings into LF or CRLF without changing other characters.
 
+## Preview a clean copy
+
+Use **Prepare a clean copy** below the Line index to choose line-ending conversion, add or remove a UTF-8 BOM, add a missing final newline or remove one, and trim trailing ASCII spaces and tabs. Every option starts untouched. The preview shows the exact input/output byte count and the lines affected by trimming or conversion. If the bytes will not change, there is nothing to download.
+
+- Only the downloaded copy changes; the After input, results, and content-free report stay as they are. A new text edit requires Compare before exporting again.
+- Trimming preserves indentation on nonblank lines, nonbreaking spaces, and other Unicode characters. Trailing whitespace can be meaningful even on nonblank lines (Markdown hard breaks, for example), so use the preview before applying it.
+- If retaining mixed endings would fuse a bare CR and LF after trimming the only whitespace between them, choose LF or CRLF. If trimming an unterminated whitespace-only last line exposes a final newline, choose whether to keep that exposed newline (**Add if missing**) or remove it (**Remove one**).
+- **Remove one** removes one terminal CR, LF, or CRLF sequence, not every blank line. **Add if missing** leaves an empty body empty; otherwise it uses the selected conversion style, the last existing ending, or LF. BOM removal only strips the leading UTF-8 marker, not embedded U+FEFF characters.
+
 ## How to interpret it
 
 - File import preserves exact CRLF, LF, CR, UTF-8 BOM, and a missing final newline. Pasted or edited text follows your browser’s newline normalization; reopen the file to restore exact bytes.
@@ -26,8 +35,9 @@ Seamproof is an offline UTF-8 text diff for reviewing line endings and invisible
 node --test test/core.test.cjs
 node build.mjs --check
 CHROMIUM=/path/to/chromium python test/browser.py ./Seamproof.html --axe /path/to/axe.min.js
+CHROMIUM=/path/to/chromium python test/clean-browser.py ./Seamproof.html --axe /path/to/axe.min.js
 ```
 
-The Node suite includes deterministic generated cases for alignment and byte-preserving normalization. The browser suite uses Python Playwright and local axe-core to test downloads, narrow widths, offline use, keyboard, and emulated touch. Headless Chromium was tested; Safari, Firefox, and physical mobile devices were not.
+The Node suite includes deterministic cases for alignment, byte-preserving normalization, and the clean copy plan. The cleanup browser suite verifies downloads against literal UTF-8 bytes, including BOM, CRLF, Unicode, blank lines, and optional trimming. Both browser suites use Python Playwright and local axe-core to test downloads, narrow widths, offline use, keyboard, and emulated touch. Headless Chromium was tested; Safari, Firefox, and physical mobile devices were not.
 
 **Share:** Seamproof helps you find invisible differences in two text files, export a content-free diagnostic, or fix mixed line endings in a copy. It runs entirely offline in one HTML file.

@@ -79,6 +79,25 @@
       <article><h3>Content-free report</h3><p>Share diagnostics without sending text or file names. Includes line numbers, counts and change types.</p><button id="report" type="button" class="secondary">Download JSON report</button></article>
       <article><h3>Normalize the after file</h3><p>Rewrite existing line endings only. Keeps content, UTF-8 BOM and the presence or absence of a final newline.</p><div class="inline"><label class="select-label" for="exportTarget">Convert to <select id="exportTarget"><option value="LF">LF</option><option value="CRLF">CRLF</option></select></label><button id="exportCopy" type="button" class="secondary">Download text copy</button></div></article>
     </div>
+    <details id="cleanPanel" class="clean-panel">
+      <summary><span>Prepare a clean copy</span><span class="clean-hint">Preview exactly what will change</span></summary>
+      <div class="clean-content">
+        <p>Only the After file is copied. Whitespace can matter in Markdown or code; turn on only the changes you want.</p>
+        <div class="clean-options" aria-label="Copy options" role="group">
+          <label for="cleanEnd">Line endings<select id="cleanEnd"><option value="keep">Keep existing</option><option value="LF">Convert to LF</option><option value="CRLF">Convert to CRLF</option></select></label>
+          <label for="cleanBom">UTF-8 BOM<select id="cleanBom"><option value="keep">Keep existing</option><option value="add">Add if absent</option><option value="remove">Remove if present</option></select></label>
+          <label for="cleanFinal">Final newline<select id="cleanFinal"><option value="keep">Keep existing</option><option value="add">Add if missing</option><option value="remove">Remove one</option></select></label>
+          <label class="trim-option" for="cleanTrim"><input type="checkbox" id="cleanTrim"> Trim trailing spaces and tabs</label>
+        </div>
+        <p class="clean-note">Trims only ASCII spaces and tabs at line ends, then applies the final-newline choice. Adding uses the last ending style or LF if there is none. “Remove one” drops a single line break.</p>
+        <div class="clean-preview" role="status" aria-live="polite" aria-atomic="true">
+          <strong id="cleanBytes">No changes selected.</strong>
+          <span id="cleanEffects"></span>
+          <span id="cleanRows"></span>
+        </div>
+        <button id="downloadClean" type="button" class="primary" disabled>Download clean copy</button>
+      </div>
+    </details>
   </section>
   <footer><span>SEAMPROOF / LOCAL TEXT WORKBENCH</span><span>Nothing is uploaded or saved automatically.</span></footer>
 </main>

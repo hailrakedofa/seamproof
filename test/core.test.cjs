@@ -82,3 +82,69 @@ test('3,000 seeded comparisons preserve both originals and correct normalization
     assert.equal(Object.values(r.totals).reduce((q,w)=>q+w,0),r.rows.length);
   }
 });
+const clean=(raw,options)=>E.cleanCopy(E.source(raw),options);
+test('clean copy preserves every byte unless expressly selected',()=>{
+  for(const raw of ['', '\ufeff', '\ufeff\ufeff🧵\t \n\u00a0\r\n', 'a \r\t\n', 'x\r\n\r']) {
+    assert.equal(clean(raw).raw,raw);
+    assert.equal(clean(raw).changed,false);
+    assert.equal(clean(raw).bytes,Buffer.byteLength(raw));
+  }
+});
+test('selective changes report truthful bytes and exact input lines',()=>{
+  const raw='\ufeffA \t\r\n  B\r\t C\u00a0\nD\t';
+  const plan=clean(raw,{endings:'LF',bom:'remove',final:'add',trim:true});
+  assert.equal(plan.raw,'A\n  B\n\t C\u00a0\nD\n');
+  assert.deepEqual(plan.touched,[1,2,4]);
+  assert.deepEqual(plan.counts,{converted:2,trimmedLines:2,trimmedChars:3,final:'added',bom:'removed'});
+  assert.equal(plan.tail,'LF');
+  assert.equal(plan.bytes,Buffer.byteLength(plan.raw));
+  assert.equal(clean('a\u00a0 \n b \u2028',{trim:true}).raw,'a\u00a0\n b \u2028');
+});
+test('add uses chosen ending or last seen, and removal drops only one ending',()=>{
+  assert.equal(clean('a\rb',{final:'add'}).raw,'a\rb\r');
+  assert.equal(clean('a\r\nb',{endings:'LF',final:'add'}).raw,'a\nb\n');
+  assert.equal(clean('a',{endings:'CRLF',final:'add'}).raw,'a\r\n');
+  assert.equal(clean('a',{final:'add'}).raw,'a\n');
+  assert.equal(clean('a\r\n\r\n',{final:'remove'}).raw,'a\r\n');
+  assert.equal(clean('\ufeff',{bom:'remove',final:'add'}).raw,'');
+  assert.equal(clean('\ufeffx\ufeff',{bom:'remove'}).raw,'x\ufeff');
+  assert.equal(clean('é\n',{bom:'add'}).bytes,6);
+});
+test('protects exact line boundaries and final-newline intent on trim collisions',()=>{
+  assert.throws(()=>clean('x\r \t\ny',{trim:true}),/merge CR and LF/);
+  assert.equal(clean('x\r \t\ny',{trim:true,endings:'LF'}).raw,'x\n\ny');
+  assert.throws(()=>clean('x\n \t',{trim:true}),/expose a final newline/);
+  assert.equal(clean('x\n \t',{trim:true,final:'add'}).raw,'x\n');
+  assert.equal(clean('x\n \t',{trim:true,final:'remove'}).raw,'x');
+  assert.throws(()=>clean('x',{endings:'invalid'}),/valid cleanup/);
+});
+test('2,400 generated cleanup plans match an independent byte-level oracle',()=>{
+  let state=0x9d600;
+  const rand=n=>{state^=state<<13;state^=state>>>17;state^=state<<5;return(state>>>0)%n;};
+  const byteEnd=[Buffer.from('\n'),Buffer.from('\r'),Buffer.from('\r\n')];
+  for(let i=0;i<2400;i++){
+    const body=Array.from({length:1+rand(8)},(_,k)=>Buffer.from(['α','🧵','P\u00a0','Q\ufeff','R  in'][rand(5)]+['',' ',' \t','\t\t'][rand(4)]));
+    const eol=body.map((_,k)=>k===body.length-1&&rand(2)?Buffer.alloc(0):byteEnd[rand(3)]);
+    const marker=Buffer.from([0xef,0xbb,0xbf]), hadBom=!!rand(2), opts={
+      endings:['keep','LF','CRLF'][rand(3)],bom:['keep','add','remove'][rand(3)],final:['keep','add','remove'][rand(3)],trim:!!rand(2)
+    };
+    const raw=Buffer.concat([...(hadBom?[marker]:[]),...body.flatMap((b,k)=>[b,eol[k]])]);
+    const target=opts.endings==='LF'?byteEnd[0]:opts.endings==='CRLF'?byteEnd[2]:null;
+    const stops=eol.map(b=>(b.length&&target)?target:b).filter(b=>b.length);
+    let j=0;
+    const output=body.flatMap((b,k)=>{
+      let e=b.length;
+      if(opts.trim)while(e&&(b[e-1]===32||b[e-1]===9))e--;
+      return [b.subarray(0,e),eol[k].length?stops[j++]:eol[k]];
+    });
+    let joined=Buffer.concat(output);
+    const last=joined.at(-1);
+    if(opts.final==='add'&&last!==10&&last!==13)joined=Buffer.concat([joined,target||stops.at(-1)||byteEnd[0]]);
+    else if(opts.final==='remove'&&(last===10||last===13))joined=joined.subarray(0,joined.length-(last===10&&joined.at(-2)===13?2:1));
+    if(opts.bom==='add'||(opts.bom==='keep'&&hadBom))joined=Buffer.concat([marker,joined]);
+    const plan=clean(raw.toString('utf8'),opts);
+    assert.deepEqual(Buffer.from(plan.raw),joined);
+    assert.equal(plan.bytes,joined.length);
+    assert.equal(plan.changed,!joined.equals(raw));
+  }
+});

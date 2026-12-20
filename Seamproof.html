@@ -130,6 +130,22 @@ select{color:var(--ink);background:#222c1f;border:1px solid var(--border);paddin
 .export-grid{margin-top:14px}
 .export-grid article{padding:14px}
 .export-grid article p{font-size:13px;color:var(--muted);margin:6px 0 10px}
+.clean-panel{margin-top:10px;border:1px solid var(--border);border-radius:8px;background:#171e16}
+.clean-panel summary{cursor:pointer;padding:14px;color:var(--lime);font-weight:720}
+.clean-panel summary::marker{color:var(--lime)}
+.clean-hint{margin-left:9px;font:12px var(--mono);color:var(--muted)}
+.clean-content{padding:0 14px 14px}
+.clean-content p{font-size:13px;color:var(--muted);margin:4px 0 12px}
+.clean-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+.clean-options label{display:grid;gap:5px;color:var(--muted);font-size:13px;justify-items:start}
+.clean-options select{width:100%;max-width:14rem}
+.clean-options label.trim-option{grid-column:1/-1;display:flex;align-items:center;gap:7px;color:var(--ink)}
+.trim-option input{accent-color:var(--lime)}
+.clean-note{margin-top:10px!important}
+.clean-preview{display:grid;gap:4px;margin:12px 0;padding:10px 12px;background:#10150f;border:1px solid var(--border);border-radius:6px;font:12px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.clean-preview strong{color:var(--ink)}
+.clean-preview span:empty{display:none}
+@media(max-width:540px){.clean-hint{display:block;margin-left:15px;margin-top:4px}.clean-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter-spacing:.9px}
 @media(max-width:900px){.top,.shell{width:calc(100% - 56px)}.intro{padding-top:32px}.metric{padding-inline:9px;min-width:0}.metric b{font-size:23px}.metric span{font-size:11px}}
 @media(max-width:670px){.top,.shell{width:calc(100% - 28px)}.top{height:61px}.intro,.board-head,.section-head{align-items:start;flex-direction:column;gap:13px}.intro{padding:30px 0 20px}.board,.inputs,.details{padding:15px 13px;border-radius:13px}.metric-set{grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.metric{padding:0 3px 0 7px}.metric span{font-size:10px;white-space:normal}.metric b{font-size:20px}.metric:first-child{padding-left:0;border:0}.map-key{gap:7px;margin-top:12px}.track{height:77px}.line-grid,.input-grid,.export-grid{grid-template-columns:1fr}.line-grid{gap:6px}.inspector-foot{display:grid;gap:4px}.row{grid-template-columns:59px 78px minmax(0,1fr);font-size:11px;padding:7px 6px}.private{font-size:10px}.brand{font-size:18px}.brand svg{width:28px;height:28px}.mini{letter-spacing:.6px}.inspector-top,.inspector-top>div:first-child,.paging{gap:5px}.tag{padding:2px 3px}.icon{width:28px}.input-actions{flex-wrap:wrap}.lede{font-size:14px}.eyebrow{margin-bottom:8px}.top .private span{width:6px;height:6px}footer{flex-direction:column}}
@@ -203,6 +219,25 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
       <article><h3>Content-free report</h3><p>Share diagnostics without sending text or file names. Includes line numbers, counts and change types.</p><button id="report" type="button" class="secondary">Download JSON report</button></article>
       <article><h3>Normalize the after file</h3><p>Rewrite existing line endings only. Keeps content, UTF-8 BOM and the presence or absence of a final newline.</p><div class="inline"><label class="select-label" for="exportTarget">Convert to <select id="exportTarget"><option value="LF">LF</option><option value="CRLF">CRLF</option></select></label><button id="exportCopy" type="button" class="secondary">Download text copy</button></div></article>
     </div>
+    <details id="cleanPanel" class="clean-panel">
+      <summary><span>Prepare a clean copy</span><span class="clean-hint">Preview exactly what will change</span></summary>
+      <div class="clean-content">
+        <p>Only the After file is copied. Whitespace can matter in Markdown or code; turn on only the changes you want.</p>
+        <div class="clean-options" aria-label="Copy options" role="group">
+          <label for="cleanEnd">Line endings<select id="cleanEnd"><option value="keep">Keep existing</option><option value="LF">Convert to LF</option><option value="CRLF">Convert to CRLF</option></select></label>
+          <label for="cleanBom">UTF-8 BOM<select id="cleanBom"><option value="keep">Keep existing</option><option value="add">Add if absent</option><option value="remove">Remove if present</option></select></label>
+          <label for="cleanFinal">Final newline<select id="cleanFinal"><option value="keep">Keep existing</option><option value="add">Add if missing</option><option value="remove">Remove one</option></select></label>
+          <label class="trim-option" for="cleanTrim"><input type="checkbox" id="cleanTrim"> Trim trailing spaces and tabs</label>
+        </div>
+        <p class="clean-note">Trims only ASCII spaces and tabs at line ends, then applies the final-newline choice. Adding uses the last ending style or LF if there is none. “Remove one” drops a single line break.</p>
+        <div class="clean-preview" role="status" aria-live="polite" aria-atomic="true">
+          <strong id="cleanBytes">No changes selected.</strong>
+          <span id="cleanEffects"></span>
+          <span id="cleanRows"></span>
+        </div>
+        <button id="downloadClean" type="button" class="primary" disabled>Download clean copy</button>
+      </div>
+    </details>
   </section>
   <footer><span>SEAMPROOF / LOCAL TEXT WORKBENCH</span><span>Nothing is uploaded or saved automatically.</span></footer>
 </main>
@@ -314,7 +349,41 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
     if (!['LF','CRLF'].includes(target)) throw Error('Choose LF or CRLF.');
     return (s.bom?'\ufeff':'')+s.lines.map(l=>l.body+(l.ending?(target==='LF'?'\n':'\r\n'):'')).join('');
   }
-  return {MAX_BYTES,MAX_ROWS,eolKey,decode,source,compare,safeReport,normalize,mark};
+  function cleanCopy(s,{endings='keep',bom='keep',final='keep',trim=false}={}) {
+    if (!['keep','LF','CRLF'].includes(endings) || !['keep','add','remove'].includes(bom)
+        || !['keep','add','remove'].includes(final) || typeof trim !== 'boolean')
+      throw Error('Choose valid cleanup options.');
+    const target=endings==='LF'?'\n':endings==='CRLF'?'\r\n':'';
+    const counts={converted:0,trimmedLines:0,trimmedChars:0,final:'unchanged',bom:'unchanged'};
+    const touched=[];
+    let lastEnding='';
+    let body=s.lines.map(l=>{
+      const ending=l.ending && (target||l.ending);
+      const text=trim?l.body.replace(/[ \t]+$/,''):l.body;
+      if(lastEnding==='\r'&&text===''&&ending==='\n')
+        throw Error('Trimming this blank line would merge CR and LF. Choose LF or CRLF under Line endings.');
+      if(ending)lastEnding=ending;
+      if(ending!==l.ending)counts.converted++;
+      if(text!==l.body){counts.trimmedLines++;counts.trimmedChars+=l.body.length-text.length;}
+      if(ending!==l.ending||text!==l.body)touched.push(l.num);
+      return text+ending;
+    }).join('');
+    const endingLength=value=>value.endsWith('\r\n')?2:(value.endsWith('\r')||value.endsWith('\n'))?1:0;
+    const finalLength=endingLength(body);
+    if(final==='keep'&&finalLength&&!s.lines.at(-1)?.ending)
+      throw Error('Trimming the last blank line would expose a final newline. Review the Final newline choice.');
+    if(final==='add'&&body&&!finalLength){
+      body+=target||lastEnding||'\n';counts.final='added';
+    } else if(final==='remove'&&finalLength){
+      body=body.slice(0,-finalLength);counts.final='removed';
+    }
+    const prefix=bom==='keep'?s.bom:bom==='add';
+    if(prefix!==s.bom)counts.bom=prefix?'added':'removed';
+    const raw=(prefix?'\ufeff':'')+body;
+    const tail=body.endsWith('\r\n')?'CRLF':body.endsWith('\n')?'LF':body.endsWith('\r')?'CR':'none';
+    return {raw,bytes:encoder.encode(raw).length,changed:raw!==s.raw,counts,touched,tail};
+  }
+  return {MAX_BYTES,MAX_ROWS,eolKey,decode,source,compare,safeReport,normalize,cleanCopy,mark};
 });
 (() => {
   'use strict';
@@ -334,8 +403,8 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
     'tea = 7\n','\n','[notes]\n','restock at noon\n','check labels\n','confirm close',
   ].join('');
   const sides=['before','after'];
-  const state=Object.fromEntries(sides.map(id=>[id,{exact:null,label:'',epoch:0}]));
-  let result, before, after, selected=0, filter='all', reveal=true;
+  const state=Object.fromEntries(sides.map(id=>[id,{exact:null,label:'',epoch:0,pending:false}]));
+  let result, before, after, selected=0, filter='all', reveal=true, stale=true, clean=null;
   const info={
     same:['Unchanged','Both the text and the line ending match.'],
     format:['Format only','Spaces, invisible characters, or line endings changed.'],
@@ -344,7 +413,7 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
     added:['Added','Only the after file has this line.']
   };
   function setSide(id,value,mode,label='') {
-    const side=state[id]; side.epoch++; side.exact=mode==='exact'?value:null; side.label=label;
+    const side=state[id]; side.epoch++; side.pending=false; side.exact=mode==='exact'?value:null; side.label=label;
     $(id).value=value; showOrigin(id);
   }
   function showOrigin(id) {
@@ -438,11 +507,40 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
     const h=s.hist, t=$(id+'Metrics');
     t.textContent=s.lines.length+' lines · '+s.bytes.toLocaleString('en-US')+' B · '+Object.entries(h).filter(([,v])=>v).map(([k,v])=>v+' '+(k==='none'?'no EOL':k)).join(' / ')+(s.bom?' · BOM':'');
   }
+  const countFmt=n=>n.toLocaleString('en-US');
+  const qty=(n,one,many=one+'s')=>countFmt(n)+' '+(n===1?one:many);
+  function previewClean(){
+    clean=null;
+    $('downloadClean').disabled=true;
+    $('cleanEffects').textContent='';
+    $('cleanRows').textContent='';
+    if(sides.some(id=>state[id].pending)){$('cleanBytes').textContent='Reading the selected file…';return;}
+    if(stale||!after){$('cleanBytes').textContent='Compare updated text before preparing a copy.';return;}
+    if(!$('cleanPanel').open)return;
+    try {
+      clean=E.cleanCopy(after,{endings:$('cleanEnd').value,bom:$('cleanBom').value,final:$('cleanFinal').value,trim:$('cleanTrim').checked});
+    } catch(error){$('cleanBytes').textContent=error.message;return;}
+    const {bytes,changed,counts,touched,tail}=clean;
+    $('downloadClean').disabled=!changed;
+    const diff=bytes-after.bytes;
+    $('cleanBytes').textContent=countFmt(after.bytes)+' B → '+countFmt(bytes)+' B'
+      +(diff ? ' ('+(diff>0?'+':'−')+countFmt(Math.abs(diff))+' B)' : changed ? ' (same size, different bytes)' : ' · no changes');
+    const effects=[
+      counts.converted && qty(counts.converted,'line ending')+' converted',
+      counts.trimmedChars && qty(counts.trimmedChars,'trailing space/tab','trailing spaces/tabs')+' trimmed on '+qty(counts.trimmedLines,'line'),
+      counts.bom!=='unchanged'&&'BOM '+counts.bom,
+      counts.final!=='unchanged'&&'One final newline '+counts.final,
+      'Ends '+(tail==='none'?'without a newline':'with '+tail)
+    ];
+    $('cleanEffects').textContent=effects.filter(Boolean).join(' · ');
+    if(touched.length)$('cleanRows').textContent='After lines affected by trim or conversion: '+touched.slice(0,8).join(', ')
+      +(touched.length>8?' and '+countFmt(touched.length-8)+' more.':'.');
+  }
   function run(announce=true){
     let a,b;
     try {a=E.source(sourceText('before'));b=E.source(sourceText('after'));}
-    catch(err){writeMessage(err.message+' Results below still reflect the previous comparison.',true);$('report').disabled=true;$('exportCopy').disabled=true;return false;}
-    before=a; after=b; result=E.compare(a,b);
+    catch(err){writeMessage(err.message+' Results below still reflect the previous comparison.',true);stale=true;$('report').disabled=true;$('exportCopy').disabled=true;previewClean();return false;}
+    before=a; after=b; result=E.compare(a,b);stale=false;previewClean();
     renderInputs(a,'before'); renderInputs(b,'after');
     const {same,format,text,added,removed}=result.totals;
     $('totalChange').textContent=format+text+added+removed;
@@ -467,21 +565,21 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
   for(const id of sides){
     const ed=$(id), chooser=$(id+'File');
     ed.addEventListener('input',()=>{
-      const had=state[id].exact!==null;state[id].exact=null;state[id].epoch++;showOrigin(id);
+      const had=state[id].exact!==null;state[id].exact=null;state[id].epoch++;state[id].pending=false;showOrigin(id);
       $(id+'Metrics').textContent='Edited · compare to update';
       if(had)writeMessage('Edited text now uses browser line endings. Reopen the file to recover exact bytes.');
       else writeMessage('Input edited. Compare to update the results.');
-      $('report').disabled=true;$('exportCopy').disabled=true;
+      stale=true;$('report').disabled=true;$('exportCopy').disabled=true;previewClean();
     });
     chooser.addEventListener('change',async()=>{
       const file=chooser.files?.[0]; if(!file)return;
-      const token=++state[id].epoch;chooser.value='';
+      const token=++state[id].epoch;state[id].pending=true;chooser.value='';previewClean();
       try {
         if(file.size>E.MAX_BYTES)throw Error('Choose a UTF-8 file up to 256 KiB.');
         const raw=E.decode(await file.arrayBuffer()); E.source(raw);
         if(token!==state[id].epoch)return;
         setSide(id,raw,'exact','Exact bytes · '+file.name);run();
-      }catch(err){if(token===state[id].epoch)writeMessage(err.message,true);}
+      }catch(err){if(token===state[id].epoch){state[id].pending=false;previewClean();writeMessage(err.message,true);}}
     });
   }
   $('demo').addEventListener('click',sample);
@@ -515,6 +613,11 @@ footer{display:flex;justify-content:space-between;gap:10px;padding:23px 0;letter
     const target=$('exportTarget').value;
     download(E.normalize(after,target),'seamproof-after-'+target.toLowerCase()+'.txt','text/plain;charset=utf-8');
     writeMessage('Exported the after text with '+target+' endings. Other characters are unchanged.');
+  });
+  $('cleanPanel').addEventListener('toggle',previewClean);
+  for(const id of ['cleanEnd','cleanBom','cleanFinal','cleanTrim'])$(id).addEventListener('change',previewClean);
+  $('downloadClean').addEventListener('click',()=>{
+    if(!stale&&clean?.changed)download(clean.raw,'seamproof-after-clean.txt','text/plain;charset=utf-8');
   });
   sample();
 })();
