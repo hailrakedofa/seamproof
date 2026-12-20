@@ -16,8 +16,8 @@
     'tea = 7\n','\n','[notes]\n','restock at noon\n','check labels\n','confirm close',
   ].join('');
   const sides=['before','after'];
-  const state=Object.fromEntries(sides.map(id=>[id,{exact:null,label:'',epoch:0}]));
-  let result, before, after, selected=0, filter='all', reveal=true;
+  const state=Object.fromEntries(sides.map(id=>[id,{exact:null,label:'',epoch:0,pending:false}]));
+  let result, before, after, selected=0, filter='all', reveal=true, stale=true, clean=null;
   const info={
     same:['Unchanged','Both the text and the line ending match.'],
     format:['Format only','Spaces, invisible characters, or line endings changed.'],
@@ -26,7 +26,7 @@
     added:['Added','Only the after file has this line.']
   };
   function setSide(id,value,mode,label='') {
-    const side=state[id]; side.epoch++; side.exact=mode==='exact'?value:null; side.label=label;
+    const side=state[id]; side.epoch++; side.pending=false; side.exact=mode==='exact'?value:null; side.label=label;
     $(id).value=value; showOrigin(id);
   }
   function showOrigin(id) {
@@ -120,11 +120,40 @@
     const h=s.hist, t=$(id+'Metrics');
     t.textContent=s.lines.length+' lines · '+s.bytes.toLocaleString('en-US')+' B · '+Object.entries(h).filter(([,v])=>v).map(([k,v])=>v+' '+(k==='none'?'no EOL':k)).join(' / ')+(s.bom?' · BOM':'');
   }
+  const countFmt=n=>n.toLocaleString('en-US');
+  const qty=(n,one,many=one+'s')=>countFmt(n)+' '+(n===1?one:many);
+  function previewClean(){
+    clean=null;
+    $('downloadClean').disabled=true;
+    $('cleanEffects').textContent='';
+    $('cleanRows').textContent='';
+    if(sides.some(id=>state[id].pending)){$('cleanBytes').textContent='Reading the selected file…';return;}
+    if(stale||!after){$('cleanBytes').textContent='Compare updated text before preparing a copy.';return;}
+    if(!$('cleanPanel').open)return;
+    try {
+      clean=E.cleanCopy(after,{endings:$('cleanEnd').value,bom:$('cleanBom').value,final:$('cleanFinal').value,trim:$('cleanTrim').checked});
+    } catch(error){$('cleanBytes').textContent=error.message;return;}
+    const {bytes,changed,counts,touched,tail}=clean;
+    $('downloadClean').disabled=!changed;
+    const diff=bytes-after.bytes;
+    $('cleanBytes').textContent=countFmt(after.bytes)+' B → '+countFmt(bytes)+' B'
+      +(diff ? ' ('+(diff>0?'+':'−')+countFmt(Math.abs(diff))+' B)' : changed ? ' (same size, different bytes)' : ' · no changes');
+    const effects=[
+      counts.converted && qty(counts.converted,'line ending')+' converted',
+      counts.trimmedChars && qty(counts.trimmedChars,'trailing space/tab','trailing spaces/tabs')+' trimmed on '+qty(counts.trimmedLines,'line'),
+      counts.bom!=='unchanged'&&'BOM '+counts.bom,
+      counts.final!=='unchanged'&&'One final newline '+counts.final,
+      'Ends '+(tail==='none'?'without a newline':'with '+tail)
+    ];
+    $('cleanEffects').textContent=effects.filter(Boolean).join(' · ');
+    if(touched.length)$('cleanRows').textContent='After lines affected by trim or conversion: '+touched.slice(0,8).join(', ')
+      +(touched.length>8?' and '+countFmt(touched.length-8)+' more.':'.');
+  }
   function run(announce=true){
     let a,b;
     try {a=E.source(sourceText('before'));b=E.source(sourceText('after'));}
-    catch(err){writeMessage(err.message+' Results below still reflect the previous comparison.',true);$('report').disabled=true;$('exportCopy').disabled=true;return false;}
-    before=a; after=b; result=E.compare(a,b);
+    catch(err){writeMessage(err.message+' Results below still reflect the previous comparison.',true);stale=true;$('report').disabled=true;$('exportCopy').disabled=true;previewClean();return false;}
+    before=a; after=b; result=E.compare(a,b);stale=false;previewClean();
     renderInputs(a,'before'); renderInputs(b,'after');
     const {same,format,text,added,removed}=result.totals;
     $('totalChange').textContent=format+text+added+removed;
@@ -149,21 +178,21 @@
   for(const id of sides){
     const ed=$(id), chooser=$(id+'File');
     ed.addEventListener('input',()=>{
-      const had=state[id].exact!==null;state[id].exact=null;state[id].epoch++;showOrigin(id);
+      const had=state[id].exact!==null;state[id].exact=null;state[id].epoch++;state[id].pending=false;showOrigin(id);
       $(id+'Metrics').textContent='Edited · compare to update';
       if(had)writeMessage('Edited text now uses browser line endings. Reopen the file to recover exact bytes.');
       else writeMessage('Input edited. Compare to update the results.');
-      $('report').disabled=true;$('exportCopy').disabled=true;
+      stale=true;$('report').disabled=true;$('exportCopy').disabled=true;previewClean();
     });
     chooser.addEventListener('change',async()=>{
       const file=chooser.files?.[0]; if(!file)return;
-      const token=++state[id].epoch;chooser.value='';
+      const token=++state[id].epoch;state[id].pending=true;chooser.value='';previewClean();
       try {
         if(file.size>E.MAX_BYTES)throw Error('Choose a UTF-8 file up to 256 KiB.');
         const raw=E.decode(await file.arrayBuffer()); E.source(raw);
         if(token!==state[id].epoch)return;
         setSide(id,raw,'exact','Exact bytes · '+file.name);run();
-      }catch(err){if(token===state[id].epoch)writeMessage(err.message,true);}
+      }catch(err){if(token===state[id].epoch){state[id].pending=false;previewClean();writeMessage(err.message,true);}}
     });
   }
   $('demo').addEventListener('click',sample);
@@ -197,6 +226,11 @@
     const target=$('exportTarget').value;
     download(E.normalize(after,target),'seamproof-after-'+target.toLowerCase()+'.txt','text/plain;charset=utf-8');
     writeMessage('Exported the after text with '+target+' endings. Other characters are unchanged.');
+  });
+  $('cleanPanel').addEventListener('toggle',previewClean);
+  for(const id of ['cleanEnd','cleanBom','cleanFinal','cleanTrim'])$(id).addEventListener('change',previewClean);
+  $('downloadClean').addEventListener('click',()=>{
+    if(!stale&&clean?.changed)download(clean.raw,'seamproof-after-clean.txt','text/plain;charset=utf-8');
   });
   sample();
 })();

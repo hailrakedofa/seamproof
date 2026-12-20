@@ -1,0 +1,111 @@
+"""End-to-end cleanup checks against the standalone artifact (no server)."""
+import argparse, json, os, pathlib
+from playwright.sync_api import sync_playwright
+p=argparse.ArgumentParser()
+p.add_argument('html',nargs='?',default='Seamproof.html')
+p.add_argument('--axe',required=True)
+p.add_argument('--shot')
+args=p.parse_args()
+html=pathlib.Path(args.html).resolve().as_uri()
+checks=0
+def check(ok,msg):
+    global checks
+    assert ok,msg
+    checks+=1
+def watch(context, errors, requests):
+    page=context.new_page()
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('request',lambda r:requests.append(r.url) if r.url.startswith(('http:','https:')) else None)
+    page.goto(html)
+    return page
+def download(page, selector):
+    with page.expect_download() as dl:
+        page.locator(selector).click()
+    return dl.value.suggested_filename,dl.value.path().read_bytes()
+def upload(page,data,name='fixture.txt'):
+    page.locator('#afterFile').set_input_files({'name':name,'mimeType':'application/octet-stream','buffer':data})
+    page.wait_for_function('name=>document.querySelector("#afterOrigin").textContent.endsWith(name)',arg=name)
+def t(page,name):
+    return page.locator('#'+name).inner_text()
+def choose(page, end='keep', bom='keep', final='keep',trim=False):
+    for key,v in [('End',end),('Bom',bom),('Final',final)]:page.locator('#clean'+key).select_option(v)
+    page.locator('#cleanTrim').set_checked(trim)
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'),args=['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking'])
+    cx=browser.new_context(offline=True,accept_downloads=True,viewport={'width':1420,'height':940})
+    errors=[]; requests=[]
+    page=watch(cx,errors,requests)
+    trigger=page.locator('#cleanPanel summary')
+    trigger.focus();page.keyboard.press('Enter')
+    check(page.locator('#cleanPanel').get_attribute('open') is not None,'keyboard opens preview')
+    check(page.locator('#downloadClean').is_disabled(),'unchanged demo cannot download')
+    before_report=download(page,'#report')[1]
+    text_before=page.locator('#after').input_value()
+    choose(page,end='LF',final='add',trim=True)
+    check('3 line endings converted' in t(page,'cleanEffects'),'demo mixed newline impact')
+    check('1 trailing space/tab trimmed on 1 line' in t(page,'cleanEffects'),'trim count')
+    check('3, 5, 10, 12' in t(page,'cleanRows'),'trace original demo row numbers')
+    name,data=download(page,'#downloadClean')
+    check(name=='seamproof-after-clean.txt','separate copy name')
+    check(b'07:00\n' in data and b'18:00\n' in data and b'07:30' not in data,'edits retained, trailing removed')
+    check(not b'\r' in data and data.endswith(b'\n') and '\u00a0'.encode() in data,'line conversion and Unicode')
+    check(str(len(data))+' B' in t(page,'cleanBytes'),'preview size equals downloaded bytes')
+    check(download(page,'#report')[1]==before_report,'diagnostic unchanged after configuration and export')
+    check(page.locator('#after').input_value()==text_before and t(page,'totalChange')=='7','source and comparison unaffected')
+    if args.shot:
+        page.locator('.clean-panel').scroll_into_view_if_needed()
+        page.screenshot(path=args.shot)
+    fixture='\ufeffα \t\r\n  🧵\rF\u00a0\nZ\t'.encode()
+    upload(page,fixture)
+    choose(page,end='LF',bom='remove',final='add',trim=True)
+    check('BOM removed' in t(page,'cleanEffects'),'BOM impact')
+    expected='α\n  🧵\nF\u00a0\nZ\n'.encode()
+    check(download(page,'#downloadClean')[1]==expected,'all four settings bytes exact')
+    choose(page,end='keep',bom='remove')
+    check(download(page,'#downloadClean')[1]==fixture[3:],'BOM only preserves exact mixed endings and tabs')
+    report=json.loads(download(page,'#report')[1])
+    check(report['right']['bom'] and report['right']['bytes']==len(fixture),'report still describes source file')
+    choose(page,end='CRLF')
+    check(download(page,'#downloadClean')[1]=='\ufeffα \t\r\n  🧵\r\nF\u00a0\r\nZ\t'.encode(),'CRLF-only preserves BOM and absent final')
+    upload(page,b'x\r \t\ny','collision.txt')
+    choose(page,trim=True)
+    check('merge CR and LF' in t(page,'cleanBytes') and page.locator('#downloadClean').is_disabled(),'preserve-mode collision guard')
+    choose(page,end='LF',trim=True)
+    check(download(page,'#downloadClean')[1]==b'x\n\ny','conversion resolves collision without collapsing a line')
+    upload(page,b'x\n \t','tail.txt')
+    choose(page,trim=True)
+    check('expose a final newline' in t(page,'cleanBytes'),'ambiguous EOF blocked')
+    choose(page,final='remove',trim=True)
+    check(download(page,'#downloadClean')[1]==b'x','explicit no final newline')
+    upload(page,b'x\n\n','blank-lines.txt')
+    choose(page,final='remove')
+    check(download(page,'#downloadClean')[1]==b'x\n','removes one rather than every terminal blank')
+    page.locator('#after').fill('new text ')
+    check(page.locator('#downloadClean').is_disabled() and 'Compare updated text' in t(page,'cleanBytes'),'stale cleanup blocked immediately')
+    page.locator('#compare').click()
+    check(page.locator('#downloadClean').is_disabled(),'recomputed no-op after change')
+    choose(page,trim=True)
+    check(download(page,'#downloadClean')[1]==b'new text','typed input recomputed')
+    page.locator('#before').fill('\n'.join('t' for _ in range(1201)))
+    page.locator('#compare').click()
+    check(page.locator('#downloadClean').is_disabled(),'invalid comparison does not export old data')
+    page.locator('#demo').click()
+    check(page.locator('#downloadClean').is_enabled(),'demo re-comparison restores preview')
+    for w in [320,360,390,435,539,540,541,670,671,768,1024,1440,1920]:
+        page.set_viewport_size({'width':w,'height':900})
+        check(page.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),'no page overflow '+str(w))
+        check(page.locator('#cleanFinal').is_visible(),'cleanup controls visible '+str(w))
+    page.add_script_tag(path=args.axe)
+    for w in [320,541,768,1440]:
+        page.set_viewport_size({'width':w,'height':900})
+        bad=page.evaluate("async () => (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(x=>[x.id,x.nodes.map(n=>n.target)])")
+        check(not bad,'axe '+str(w)+' '+str(bad))
+    touch=browser.new_context(offline=True,viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    phone=watch(touch,errors,requests)
+    phone.locator('#cleanPanel summary').tap()
+    phone.locator('#cleanTrim').tap()
+    check(phone.locator('#downloadClean').is_enabled(),'touch opens and toggles cleanup')
+    check(not errors,errors)
+    check(not requests,requests)
+    browser.close()
+print(f'{checks} cleanup Chromium checks; 13 widths, 4 axe scans; 0 HTTP requests.')
