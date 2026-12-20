@@ -105,5 +105,39 @@
     if (!['LF','CRLF'].includes(target)) throw Error('Choose LF or CRLF.');
     return (s.bom?'\ufeff':'')+s.lines.map(l=>l.body+(l.ending?(target==='LF'?'\n':'\r\n'):'')).join('');
   }
-  return {MAX_BYTES,MAX_ROWS,eolKey,decode,source,compare,safeReport,normalize,mark};
+  function cleanCopy(s,{endings='keep',bom='keep',final='keep',trim=false}={}) {
+    if (!['keep','LF','CRLF'].includes(endings) || !['keep','add','remove'].includes(bom)
+        || !['keep','add','remove'].includes(final) || typeof trim !== 'boolean')
+      throw Error('Choose valid cleanup options.');
+    const target=endings==='LF'?'\n':endings==='CRLF'?'\r\n':'';
+    const counts={converted:0,trimmedLines:0,trimmedChars:0,final:'unchanged',bom:'unchanged'};
+    const touched=[];
+    let lastEnding='';
+    let body=s.lines.map(l=>{
+      const ending=l.ending && (target||l.ending);
+      const text=trim?l.body.replace(/[ \t]+$/,''):l.body;
+      if(lastEnding==='\r'&&text===''&&ending==='\n')
+        throw Error('Trimming this blank line would merge CR and LF. Choose LF or CRLF under Line endings.');
+      if(ending)lastEnding=ending;
+      if(ending!==l.ending)counts.converted++;
+      if(text!==l.body){counts.trimmedLines++;counts.trimmedChars+=l.body.length-text.length;}
+      if(ending!==l.ending||text!==l.body)touched.push(l.num);
+      return text+ending;
+    }).join('');
+    const endingLength=value=>value.endsWith('\r\n')?2:(value.endsWith('\r')||value.endsWith('\n'))?1:0;
+    const finalLength=endingLength(body);
+    if(final==='keep'&&finalLength&&!s.lines.at(-1)?.ending)
+      throw Error('Trimming the last blank line would expose a final newline. Review the Final newline choice.');
+    if(final==='add'&&body&&!finalLength){
+      body+=target||lastEnding||'\n';counts.final='added';
+    } else if(final==='remove'&&finalLength){
+      body=body.slice(0,-finalLength);counts.final='removed';
+    }
+    const prefix=bom==='keep'?s.bom:bom==='add';
+    if(prefix!==s.bom)counts.bom=prefix?'added':'removed';
+    const raw=(prefix?'\ufeff':'')+body;
+    const tail=body.endsWith('\r\n')?'CRLF':body.endsWith('\n')?'LF':body.endsWith('\r')?'CR':'none';
+    return {raw,bytes:encoder.encode(raw).length,changed:raw!==s.raw,counts,touched,tail};
+  }
+  return {MAX_BYTES,MAX_ROWS,eolKey,decode,source,compare,safeReport,normalize,cleanCopy,mark};
 });
